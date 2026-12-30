@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#050711"><title>SPARK / Neural Field</title>
+<style>
+:root{color-scheme:dark;font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#050711;color:#eef7ff}#stage{position:fixed;inset:0}canvas{display:block;width:100%;height:100%;touch-action:none}
+body:after{content:"";position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at 52% 48%,transparent 20%,#05071144 65%,#050711 115%),linear-gradient(180deg,#05071199,transparent 24%,transparent 74%,#050711bb)}
+header{position:fixed;z-index:2;top:0;left:0;right:0;padding:28px 5vw;display:flex;justify-content:space-between;align-items:center;letter-spacing:.2em;font-size:11px;font-weight:800}
+.brand{display:flex;gap:11px;align-items:center}.mark{width:30px;height:30px;border:1px solid #70f6ff;border-radius:9px;display:grid;place-items:center;color:#70f6ff;box-shadow:0 0 22px #70f6ff44}.status{font:10px ui-monospace,monospace;color:#a2eaf0}.dot{display:inline-block;width:7px;height:7px;background:#6dffbd;border-radius:50%;margin-right:9px;box-shadow:0 0 12px #6dffbd}
+.hero{position:fixed;z-index:2;pointer-events:none;left:7vw;top:50%;transform:translateY(-50%);max-width:400px}.eyebrow{font:10px ui-monospace,monospace;letter-spacing:.26em;color:#70f6ff;margin-bottom:18px}
+h1{font-size:clamp(42px,7vw,82px);line-height:.9;letter-spacing:-.07em;margin:0;font-weight:850;text-shadow:0 4px 35px #0009}h1 span{color:transparent;-webkit-text-stroke:1px #d9f3ff}
+.sub{max-width:300px;color:#aab9d1;font-size:13px;line-height:1.8;margin-top:22px}.stats{display:flex;gap:24px;margin-top:34px;font:9px ui-monospace,monospace;color:#8190ad;letter-spacing:.12em}.stats b{display:block;color:#e5f6ff;font-size:12px;font-weight:500;margin-top:7px}
+.controls{position:fixed;z-index:3;right:5vw;bottom:34px;display:flex;gap:9px}button{border:1px solid #8beeff55;background:#07101dcc;color:#dffbff;border-radius:999px;padding:12px 16px;font-size:10px;letter-spacing:.12em;backdrop-filter:blur(16px)}button.primary{background:#70f6ff;color:#031018;border-color:#70f6ff;font-weight:800}
+.hint{position:fixed;z-index:2;left:5vw;bottom:38px;color:#8493af;font:9px ui-monospace,monospace;letter-spacing:.14em}
+.loader{position:fixed;z-index:5;inset:0;background:#050711;display:grid;place-items:center;transition:opacity .6s,visibility .6s}.loader.hide{opacity:0;visibility:hidden}.loadtitle{font:12px ui-monospace,monospace;letter-spacing:.35em;color:#70f6ff}.bar{height:2px;width:180px;background:#1c2940;margin:18px auto;overflow:hidden}.bar:after{content:"";display:block;height:100%;width:40%;background:#70f6ff;animation:load 1s infinite}@keyframes load{to{transform:translateX(450%)}}
+.error{display:none;position:fixed;z-index:8;top:80px;left:50%;transform:translateX(-50%);max-width:90vw;padding:12px 16px;border:1px solid #ff7e9c66;border-radius:12px;background:#301522;color:#ffdce5;font-size:12px}
+@media(max-width:650px){header{padding:20px 5vw}.hero{top:22%;transform:none;left:6vw;max-width:280px}h1{font-size:48px}.sub{font-size:11px;margin-top:13px}.stats{margin-top:17px;gap:15px}.hint{bottom:88px;left:6vw;font-size:8px}.controls{left:6vw;right:6vw;bottom:25px;justify-content:flex-end}}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/","@sparkjsdev/spark":"https://sparkjs.dev/releases/spark/2.5.0/spark.module.js"}}</script>
+</head>
+<body>
+<div id="stage"></div>
+<header><div class="brand"><div class="mark">✳</div><span>SPARK / LAB</span></div><div class="status"><i class="dot"></i>NEURAL FIELD ONLINE</div></header>
+<main class="hero"><div class="eyebrow">REALTIME GAUSSIAN SPLATTING</div><h1>BEYOND<br><span>PIXELS.</span></h1><p class="sub">A living 3D scene reconstructed from light. Drag to orbit. Pinch or scroll to explore.</p><div class="stats"><div>ENGINE<b>SPARK 2.5</b></div><div>RENDER<b>3D GAUSSIANS</b></div><div>MODE<b>LIVE</b></div></div></main>
+<div class="hint">DRAG TO ROTATE &nbsp;·&nbsp; PINCH / SCROLL TO ZOOM</div>
+<div class="controls"><button id="reset">RE-CENTER</button><button id="rotate" class="primary">AUTO ROTATE: ON</button></div>
+<div class="loader" id="loader"><div><div class="loadtitle">INITIALIZING SPARK</div><div class="bar"></div><div style="text-align:center;color:#71809b;font:9px ui-monospace,monospace;letter-spacing:.14em">LOADING GAUSSIAN FIELD</div></div></div>
+<div class="error" id="error"></div>
+<script type="module">
+import * as THREE from "three";
+import { SparkRenderer, SplatMesh } from "@sparkjsdev/spark";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+const stage=document.querySelector("#stage"),loader=document.querySelector("#loader"),error=document.querySelector("#error");
+try{
+ const scene=new THREE.Scene();scene.background=new THREE.Color(0x050711);
+ const camera=new THREE.PerspectiveCamera(60,innerWidth/innerHeight,.01,1000);camera.position.set(0,0,0.8);
+ const renderer=new THREE.WebGLRenderer({antialias:true,alpha:false,powerPreference:"high-performance"});
+ renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(innerWidth,innerHeight);stage.appendChild(renderer.domElement);
+ scene.add(new SparkRenderer({renderer}));
+ const controls=new OrbitControls(camera,renderer.domElement);controls.enableDamping=true;controls.dampingFactor=.06;controls.minDistance=.4;controls.maxDistance=8;controls.target.set(0,0,-3);
+ const butterfly=new SplatMesh({url:"https://sparkjs.dev/assets/splats/butterfly.spz"});butterfly.position.set(0,0,-3);scene.add(butterfly);
+ let auto=true;
+ butterfly.initialized.then(()=>loader.classList.add("hide")).catch(()=>loader.classList.add("hide"));
+ renderer.setAnimationLoop(()=>{controls.update();if(auto)butterfly.rotation.y+=.0025;renderer.render(scene,camera)});
+ addEventListener("resize",()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,2))});
+ document.querySelector("#reset").onclick=()=>{camera.position.set(0,0,.8);controls.target.set(0,0,-3);controls.update()};
+ document.querySelector("#rotate").onclick=e=>{auto=!auto;e.currentTarget.textContent="AUTO ROTATE: "+(auto?"ON":"OFF")};
+ setTimeout(()=>loader.classList.add("hide"),15000);
+}catch(e){loader.classList.add("hide");error.style.display="block";error.textContent="Could not initialize WebGL: "+e.message}
+</script>
+</body></html>
